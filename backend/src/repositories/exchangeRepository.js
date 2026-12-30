@@ -13,6 +13,11 @@ async function findItemById(itemId) {
     return await Item.findByPk(itemId);
 }
 
+// 교환용 상품 조회: 트랜잭션이 끝날 때까지 다른 교환이 같은 상품을 바꾸지 못하게 잠근다
+async function findItemByIdForUpdate(itemId, transaction) {
+    return await Item.findByPk(itemId, { transaction, lock: transaction.LOCK.UPDATE });
+}
+
 // 교환 내역 생성 및 상품 재고 차감 (1개 고정 차감)
 async function createExchangeAndReduceStock(userId, item, transaction) {
     const totalPoints = item.price; // 1개 단가 기준
@@ -55,9 +60,7 @@ async function createItem(itemData) {
 }
 
 // [관리자] 상품 수정 
-async function updateItem(itemId, itemData) {
-    const item = await Item.findByPk(itemId);
-    if (!item) return null;
+async function updateItem(item, itemData) {
     return await item.update(itemData);
 }
 
@@ -69,4 +72,4 @@ async function deleteItem(itemId) {
     return true;
 }
 
-module.exports = { findAllItems, findItemById, createExchangeAndReduceStock, findExchangesByUserId, findAllExchanges, createItem, updateItem, deleteItem };
+module.exports = { findAllItems, findItemById, findItemByIdForUpdate, createExchangeAndReduceStock, findExchangesByUserId, findAllExchanges, createItem, updateItem, deleteItem };
