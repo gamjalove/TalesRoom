@@ -76,6 +76,9 @@ const AUTHOR_INCLUDE = {
     attributes: [['id', 'userId'], 'nickname'],
 };
 
+// 상세 화면에 보여 줄 작성자 정보: 다른 회원에게 그대로 전달되므로 email, role은 넣지 않는다
+const DETAIL_AUTHOR_ATTRIBUTES = ['id', 'nickname', 'grade'];
+
 // 상세 조회를 위한 게시글 + 작성자 + 댓글 목록 조회
 async function findByIdWithDetails(id) {
     const { Post, Comment, User } = require('../models'); // PostReaction 제외
@@ -86,7 +89,7 @@ async function findByIdWithDetails(id) {
             {
                 model: User,
                 as: 'author',
-                attributes: ['id', 'nickname', 'email', 'role', 'grade']
+                attributes: DETAIL_AUTHOR_ATTRIBUTES
             },
             // 2. 댓글 목록 및 댓글 작성자 정보
             {
@@ -98,7 +101,7 @@ async function findByIdWithDetails(id) {
                     {
                         model: User,
                         as: 'author',
-                        attributes: ['id', 'nickname', 'email', 'role', 'grade']
+                        attributes: DETAIL_AUTHOR_ATTRIBUTES
                     }
                 ]
             }
