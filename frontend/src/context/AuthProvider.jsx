@@ -1,6 +1,7 @@
 // 로그인 상태(토큰, 회원 정보)를 관리하고 하위 컴포넌트에 나눠주는 컴포넌트
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthContext } from "./AuthContext";
+import { AUTH_EXPIRED_EVENT } from "../api/axiosInstance";
 
 // 새로고침해도 로그인이 유지되도록 localStorage에서 회원 정보를 꺼내요
 function getSavedUser() {
@@ -15,6 +16,13 @@ function getSavedUser() {
 
 function AuthProvider({ children }) {
   const [user, setUser] = useState(getSavedUser);
+
+  // 서버가 토큰 만료를 알리면(axiosInstance) 화면도 로그아웃 상태로 바꿔요
+  useEffect(() => {
+    const handleExpired = () => setUser(null);
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+  }, []);
 
   // 로그인 성공 시: 토큰과 회원 정보를 저장
   const saveLogin = (token, userInfo) => {

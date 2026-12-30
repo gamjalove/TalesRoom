@@ -6,6 +6,8 @@ import axios from "axios"; // HTTP 요청을 보내는 라이브러리
 export const TOKEN_KEY = "token";
 // 로그인한 회원 정보 { id, nickname, email, role }를 저장하는 키 이름
 export const USER_KEY = "user";
+// 로그인이 만료됐을 때 AuthProvider에 알려 주는 이벤트 이름 (헤더 등 화면의 로그인 표시를 바꾸기 위해 사용)
+export const AUTH_EXPIRED_EVENT = "auth:expired";
 
 // axios.create = 기본 설정이 들어간 axios 복사본 만들기
 const serverUrl =
@@ -32,16 +34,28 @@ api.interceptors.response.use(
   (response) => response,
 
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(USER_KEY);
+    const { config, response } = error;
+    // /auth/ 요청(로그인 등)의 401은 비밀번호가 틀린 경우라서 그대로 오류 메시지를 표시
+    if (response?.status !== 401 || config.url.startsWith("/auth/")) return Promise.reject(error);
 
-      // 로그인 화면에서 비밀번호를 틀린 경우에는 그대로 오류 메시지를 표시
-      if (window.location.pathname !== "/login") {
-        window.location.replace("/login");
+    const sentAuthorization = config.headers.Authorization;
+    if (sentAuthorization) {
+      // 만료된 토큰 지우기 (그사이 새로 로그인했다면 새 토큰은 지우지 않아요)
+      if (sentAuthorization === `Bearer ${localStorage.getItem(TOKEN_KEY)}`) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+      }
+
+      // 조회는 토큰 없이 다시 요청 → 공개 페이지는 비로그인 상태로 계속 볼 수 있어요
+      // 로그인이 꼭 필요한 API라면 다시 401이 오고, 이때는 토큰이 없으므로 아래에서 로그인 화면으로 이동해요
+      if (config.method === "get") {
+        config.headers.delete("Authorization");
+        return api(config);
       }
     }
 
+    if (window.location.pathname !== "/login") window.location.replace("/login");
     return Promise.reject(error);
   }
 );

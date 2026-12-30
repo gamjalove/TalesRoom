@@ -1,4 +1,4 @@
-import API from './client';
+import API from './axiosInstance';
 
 export function responseData(response) {
   if (!response.data || typeof response.data !== 'object' || Array.isArray(response.data)) {
@@ -20,7 +20,7 @@ function normalizeList(data, size) {
 export async function getThemes(filters, signal) {
   const { sort, ...query } = filters;
   const params = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== ''));
-  const load = async (page, size) => normalizeList(responseData(await API.get('/api/themes', {
+  const load = async (page, size) => normalizeList(responseData(await API.get('/themes', {
     params: { ...params, page, size }, signal,
   })), size);
   if (sort === 'latest') return load(query.page, query.size);
@@ -36,33 +36,33 @@ export async function getThemes(filters, signal) {
 }
 
 export async function getTheme(id, signal) {
-  return responseData(await API.get(`/api/themes/${id}`, { signal }));
+  return responseData(await API.get(`/themes/${id}`, { signal }));
 }
 
 export async function createTheme(values) {
-  return responseData(await API.post('/api/themes', values));
+  return responseData(await API.post('/themes', values));
 }
 
 export async function updateTheme(id, values) {
-  return responseData(await API.put(`/api/themes/${id}`, values));
+  return responseData(await API.put(`/themes/${id}`, values));
 }
 
 export async function deleteTheme(id) {
-  return responseData(await API.delete(`/api/themes/${id}`));
+  return responseData(await API.delete(`/themes/${id}`));
 }
 
 export async function getThemeReviews(id, signal, page = 1) {
-  return normalizeList(responseData(await API.get(`/api/themes/${id}/ratings`, {
+  return normalizeList(responseData(await API.get(`/themes/${id}/ratings`, {
     params: { page, size: 10 }, signal,
   })), 10);
 }
 
 export async function createThemeReview(id, values) {
-  return responseData(await API.post(`/api/themes/${id}/ratings`, values));
+  return responseData(await API.post(`/themes/${id}/ratings`, values));
 }
 
 export async function deleteThemeReview(id, userId) {
-  return responseData(await API.delete(`/api/themes/${id}/ratings`, { params: userId ? { userId } : {} }));
+  return responseData(await API.delete(`/themes/${id}/ratings`, { params: userId ? { userId } : {} }));
 }
 
 export function themeError(error) {
