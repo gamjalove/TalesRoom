@@ -198,7 +198,7 @@ function ExchangePage() {
     }
 
     if (Number(price) <= 0 || Number(stock) < 0) {
-      await showAlert('가격은 1P 이상, 재고는 0개 이상으로 입력해 주세요.');
+      await showAlert('가격은 10P 이상(10P 단위), 재고는 0개 이상으로 입력해 주세요.');
       return;
     }
 
@@ -509,7 +509,7 @@ function ExchangePage() {
                 />
               </div>
               <div className="exchange-modal__form-group">
-                <label className="exchange-modal__label">가격 (포인트)</label>
+                <label className="exchange-modal__label">가격 (10P 단위)</label>
                 <input
                   type="number"
                   name="price"
