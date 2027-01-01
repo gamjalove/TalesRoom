@@ -1,6 +1,6 @@
 const commentRepository = require('../repositories/commentRepository');
-const { User } = require('../models');
-const { calculateGrade } = require('./userService');
+const { sequelize } = require('../models');
+const { ACTIVITY_SCORE, lockUser, changeScore } = require('./scoreService');
 
 // 1. 댓글 작성 비즈니스 로직
 const createComment = async (postId, content, loginUser) => {
@@ -19,16 +19,19 @@ const createComment = async (postId, content, loginUser) => {
         throw error;
     }
 
-    // 댓글 생성
-    const newComment = await commentRepository.createComment(content, postId, loginUser.id);
-
-    // 댓글 작성 시 활동 점수 +3점 적립 및 등급 자동 갱신
-    const dbUser = await User.findByPk(loginUser.id);
-    if (dbUser) {
-        const newScore = (dbUser.score || 0) + 3;
-        const newGrade = calculateGrade(newScore);
-        await dbUser.update({ score: newScore, grade: newGrade });
-    }
+    // 댓글 생성과 점수 적립을 한 트랜잭션으로 처리 (하나라도 실패하면 모두 취소)
+    const { newComment, author } = await sequelize.transaction(async (t) => {
+        const author = await lockUser(loginUser.id, t);
+        const newComment = await commentRepository.createComment(content, postId, loginUser.id, t);
+        await changeScore(author, ACTIVITY_SCORE.COMMENT, t);
+        return { newComment, author };
+    }).catch((err) => {
+        // 댓글을 쓰는 사이에 게시글이 삭제된 경우
+        if (err.name !== 'SequelizeForeignKeyConstraintError') throw err;
+        const error = new Error('게시글을 찾을 수 없습니다.');
+        error.status = 404;
+        throw error;
+    });
 
     // 질문 카테고리인 경우 메시지 분기 처리
     const successMessage = post.category === 'QUESTION'
@@ -37,7 +40,7 @@ const createComment = async (postId, content, loginUser) => {
 
     return {
         id: newComment.id,
-        author: dbUser ? { id: dbUser.id, nickname: dbUser.nickname, grade: dbUser.grade } : null,
+        author: { id: author.id, nickname: author.nickname, grade: author.grade },
         message: successMessage
     };
 };
@@ -69,16 +72,18 @@ const deleteComment = async (commentId, loginUser) => {
         throw error;
     }
 
-    // 1. 댓글 삭제 실행 
-    await commentRepository.removeComment(comment);
-
-    // 2. 🏆 댓글 작성자(comment.userId)의 점수 -3점 차감 및 등급 갱신
-    const authorUser = await User.findByPk(comment.userId);
-    if (authorUser) {
-        const newScore = Math.max((authorUser.score || 0) - 3, 0);
-        const newGrade = calculateGrade(newScore);
-        await authorUser.update({ score: newScore, grade: newGrade });
-    }
+    // 댓글 삭제와 작성자(comment.userId)의 점수 회수를 한 트랜잭션으로 처리
+    await sequelize.transaction(async (t) => {
+        const author = await lockUser(comment.userId, t);
+        const removedCount = await commentRepository.removeComment(comment.id, t);
+        // 동시에 들어온 다른 요청이 먼저 삭제하거나 채택한 경우: 점수를 두 번 빼지 않도록 중단
+        if (!removedCount) {
+            const error = new Error('이미 삭제되었거나 채택된 댓글입니다.');
+            error.status = 400;
+            throw error;
+        }
+        await changeScore(author, -ACTIVITY_SCORE.COMMENT, t);
+    });
 
     return true;
 };

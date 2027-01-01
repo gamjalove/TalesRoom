@@ -10,6 +10,7 @@ const findById = async (userId) => {
       "nickname",
       "role",
       "score",
+      "usedScore",
       "grade",
       "createdAt"
     ],

@@ -25,7 +25,12 @@ const User = sequelize.define('User', {
     },
     score: {
         type: DataTypes.INTEGER,
-        defaultValue: 0 // 기본 활동 점수 0점
+        defaultValue: 0 // 기본 활동 점수 0점 (누적값: 교환해도 줄지 않음)
+    },
+    usedScore: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0 // 상품 교환에 쓴 점수. 사용 가능 점수 = score - usedScore
     },
     grade: {
         type: DataTypes.STRING(20),

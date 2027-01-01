@@ -41,8 +41,8 @@ async function findPage({ category, keyword, limit, offset }) {
 }
 
 // 게시글 1개 저장 (INSERT)
-async function create(data) {
-    return Post.create(data);
+async function create(data, options) {
+    return Post.create(data, options);
 }
 
 // findByPk = 기본키(id)로 찾기
@@ -126,8 +126,13 @@ async function createLog(data, options) {
 }
 
 // 글 삭제, destroy = 찾아 둔 글을 DB에서 지움
-async function remove(post) {
-    return post.destroy();
+async function remove(id, options) {
+    return Post.destroy({ where: { id }, ...options });   // 삭제된 개수 (이미 삭제된 글이면 0)
+}
+
+// 특정 회원이 해당 게시글에 쓴 댓글 수
+async function countCommentsByUser(postId, userId, options) {
+    return Comment.count({ where: { postId, userId }, ...options });
 }
 
 /* // 특정 User가 해당 게시글에 좋아요 눌렀는지 확인 -> postReactionRepository에 있음
@@ -136,4 +141,4 @@ async function findReaction(postId, userId) {
     return PostReaction.findone({ where: { postId, userId } });
 } */
 
-module.exports = { findNotices, findPage, findListStats, create, findById, findByIdWithDetails, viewCount, update, createLog, remove };
+module.exports = { findNotices, findPage, findListStats, create, findById, findByIdWithDetails, viewCount, update, createLog, remove, countCommentsByUser };

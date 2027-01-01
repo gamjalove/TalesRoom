@@ -1,8 +1,7 @@
 const { sequelize } = require('../models');
-const User = require('../models/User');
 const postRepository = require('../repositories/postRepository');
 const postReactionRepository = require('../repositories/postReactionRepository');//좋아요 DB 작업
-const { calculateGrade } = require('./userService');
+const { ACTIVITY_SCORE, lockUser, changeScore } = require('./scoreService');
 const CATEGORIES = ['INFO', 'QUESTION', 'CHAT', 'DEBATE'];          // 카테고리 구분
 
 function httpError(status, message) {
@@ -125,24 +124,21 @@ async function createPost(user, body) {
 
     validatePostBody(user, body);   
 
-    const post = await postRepository.create({
-        userId: user.id,
-        category,
-        title,
-        content,
-        isSpoiler: isSpoiler ? 1 : 0, 
-        isNotice: isNotice ? 1 : 0,
+    // 게시글 생성과 점수 적립을 한 트랜잭션으로 처리 (하나라도 실패하면 모두 취소)
+    return sequelize.transaction(async (t) => {
+        const author = await lockUser(user.id, t);
+        const post = await postRepository.create({
+            userId: user.id,
+            category,
+            title,
+            content,
+            isSpoiler: isSpoiler ? 1 : 0, 
+            isNotice: isNotice ? 1 : 0,
+        }, { transaction: t });
+        await changeScore(author, ACTIVITY_SCORE.POST, t);
+
+        return { id: post.id };
     });
-
-    // 게시글 작성 시 활동 점수 +10점 적립 및 등급 자동 갱신
-    const dbUser = await User.findByPk(user.id);
-    if (dbUser) {
-        const newScore = (dbUser.score || 0) + 10;
-        const newGrade = calculateGrade(newScore);
-        await dbUser.update({ score: newScore, grade: newGrade });
-    }
-
-    return { id: post.id };
 }
 
 // 삭제 함수 (게시글 삭제 시 점수 -10점 차감 및 등급 재계산 반영)
@@ -153,18 +149,18 @@ async function deletePost(user, id) {
     const isAdmin = user.role === 'ADMIN';
     if (!isOwner && !isAdmin) throw httpError(403, '작성자 또는 관리자만 삭제할 수 있습니다.');
 
-    // 1. 게시글 삭제 실행
-    await postRepository.remove(post);                  
-
-    // 2. 게시글 작성자(post.userId)의 점수 -10점 차감 및 등급 갱신
+    // 게시글 삭제와 작성자의 점수 회수를 한 트랜잭션으로 처리
     // (관리자가 남의 글을 지웠을 경우에도 실제 글 작성자의 점수가 깎이도록 post.userId 기준 처리)
-    const authorUser = await User.findByPk(post.userId);
-    if (authorUser) {
-        // 점수가 0 밑으로 떨어지지 않도록 Math.max 처리
-        const newScore = Math.max((authorUser.score || 0) - 10, 0);
-        const newGrade = calculateGrade(newScore);
-        await authorUser.update({ score: newScore, grade: newGrade });
-    }
+    await sequelize.transaction(async (t) => {
+        const author = await lockUser(post.userId, t);
+        // 글을 지우면 댓글도 함께 삭제되므로, 작성자가 자기 글에 쓴 댓글의 점수도 회수한다
+        // (다른 회원은 직접 지운 것이 아니므로 댓글 점수를 유지한다)
+        const ownComments = await postRepository.countCommentsByUser(post.id, post.userId, { transaction: t });
+        const removedCount = await postRepository.remove(post.id, { transaction: t });
+        if (!removedCount) throw httpError(404, '게시글을 찾을 수 없습니다.');   // 동시에 들어온 다른 요청이 먼저 삭제
+
+        await changeScore(author, -(ACTIVITY_SCORE.POST + ownComments * ACTIVITY_SCORE.COMMENT), t);
+    });
 }
 
 // 수정 함수

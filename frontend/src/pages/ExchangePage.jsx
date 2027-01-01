@@ -37,6 +37,7 @@ function ExchangePage() {
     nickname: "",
     username: "",
     score: 0,
+    usedScore: 0,
     role: "",
   });
   const [loading, setLoading] = useState(true);
@@ -54,12 +55,13 @@ function ExchangePage() {
   });
 
   const CONVERSION_RATE = 10;
-  const availablePoints = user.score * CONVERSION_RATE;
+  // 누적 활동 점수에서 교환에 쓴 점수를 뺀 만큼만 사용 가능 (교환 후 글을 지우면 마이너스가 될 수 있음)
+  const availablePoints = (user.score - user.usedScore) * CONVERSION_RATE;
   const isAdmin = user.role && user.role.toLowerCase() === "admin";
 
   const applyData = useCallback(({ items, user, history, allHistory }) => {
     setItems(items);
-    setUser(user || { nickname: "", username: "", score: 0, role: "" });
+    setUser(user || { nickname: "", username: "", score: 0, usedScore: 0, role: "" });
     setMyHistory(history);
     setAllHistory(allHistory);
     setCurrentPage(1);
@@ -273,7 +275,7 @@ function ExchangePage() {
         <div className="exchange-banner">
           <div className="exchange-banner__stats">
             <div className="exchange-banner__stat-item">
-              <span className="exchange-banner__label">내 활동 점수</span>
+              <span className="exchange-banner__label">누적 활동 점수</span>
               <span className="exchange-banner__score-value">
                 {user.score.toLocaleString()} 점
               </span>

@@ -6,12 +6,12 @@ const findPostById = async (postId) => {
 };
 
 // 댓글 생성
-const createComment = async (content, postId, userId) => {
+const createComment = async (content, postId, userId, transaction) => {
     return await Comment.create({
         content,
         postId: postId,
         userId: userId
-    });
+    }, { transaction });
 };
 
 // ID로 댓글 조회
@@ -19,9 +19,9 @@ const findCommentById = async (commentId) => {
     return await Comment.findByPk(commentId);
 };
 
-// 댓글 삭제
-const removeComment = async (comment) => {
-    return await comment.destroy();
+// 댓글 삭제: 삭제된 개수를 돌려준다 (그사이 채택됐거나 이미 삭제된 댓글이면 0)
+const removeComment = async (commentId, transaction) => {
+    return await Comment.destroy({ where: { id: commentId, isAccepted: 0 }, transaction });
 };
 
 // 해당 게시글에 이미 채택된 답변이 있는지 확인

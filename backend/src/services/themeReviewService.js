@@ -1,7 +1,7 @@
 const themeReviewRepository = require('../repositories/themeReviewRepository');
 const themeRepository = require('../repositories/themeRepository');
-const { User } = require('../models');
-const { calculateGrade } = require('./userService');
+const { sequelize } = require('../models');
+const { ACTIVITY_SCORE, lockUser, changeScore } = require('./scoreService');
 
 //1. 테마별 후기 목록 조회
 const getThemeReviews = async (id, page, size) => {
@@ -83,14 +83,21 @@ const createThemeReview = async (rating, content, userId, themeId) => {
     throw error;
   }
 
-  const review = await themeReviewRepository.createThemeReview(rating, content, userId, themeId);
-
-  // 테마 리뷰 작성 시 활동 점수 +15점 적립 및 등급 자동 갱신
-  const dbUser = await User.findByPk(userId);
-  if (dbUser) {
-    const newScore = (dbUser.score || 0) + 15;
-    const newGrade = calculateGrade(newScore);
-    await dbUser.update({ score: newScore, grade: newGrade });
+  // 후기 생성과 점수 적립을 한 트랜잭션으로 처리 (하나라도 실패하면 모두 취소)
+  let review;
+  try {
+    review = await sequelize.transaction(async (t) => {
+      const author = await lockUser(userId, t);
+      const created = await themeReviewRepository.createThemeReview(rating, content, userId, themeId, t);
+      await changeScore(author, ACTIVITY_SCORE.REVIEW, t);
+      return created;
+    });
+  } catch (err) {
+    // 동시에 두 번 등록한 경우: DB의 UNIQUE 제약이 두 번째 후기를 막는다
+    if (err.name !== 'SequelizeUniqueConstraintError') throw err;
+    const error = new Error('이미 후기를 작성한 테마입니다.');
+    error.status = 400;
+    throw error;
   }
 
   // 등록 후 평균 평점과 후기 개수 조회
@@ -136,16 +143,18 @@ const deleteThemeReview = async (themeId, loginUserId, role, targetUserId) => {
     throw error;
   }
 
-  // 1. 삭제 실행
-  await themeReviewRepository.deleteThemeReview(userId, themeId);
-
-  // 2. 후기 작성자(userId)의 점수 -15점 차감 및 등급 갱신
-  const dbUser = await User.findByPk(userId);
-  if (dbUser) {
-      const newScore = Math.max((dbUser.score || 0) - 15, 0);
-      const newGrade = calculateGrade(newScore);
-      await dbUser.update({ score: newScore, grade: newGrade });
-  }
+  // 후기 삭제와 작성자(userId)의 점수 회수를 한 트랜잭션으로 처리
+  await sequelize.transaction(async (t) => {
+    const author = await lockUser(userId, t);
+    const removedCount = await themeReviewRepository.deleteThemeReview(userId, themeId, t);
+    // 동시에 들어온 다른 요청이 먼저 삭제한 경우: 점수를 두 번 빼지 않도록 중단
+    if (!removedCount) {
+      const error = new Error('작성한 후기가 없습니다.');
+      error.status = 404;
+      throw error;
+    }
+    await changeScore(author, -ACTIVITY_SCORE.REVIEW, t);
+  });
 
   const summary = await themeReviewRepository.getRatingSummary(themeId);
 

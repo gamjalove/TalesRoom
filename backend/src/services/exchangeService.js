@@ -1,6 +1,6 @@
-const { User, sequelize } = require('../models');
+const { sequelize } = require('../models');
 const exchangeRepository = require('../repositories/exchangeRepository');
-const { calculateGrade } = require('./userService');
+const { lockUser } = require('./scoreService');
 
 const CONVERSION_RATE = 10; // 1점 = 10P 환산 기준
 
@@ -62,8 +62,7 @@ const exchangeItem = async (userId, body) => {
     // 회원 → 상품 순서로 행을 잠근다 (FOR UPDATE)
     // - 동시에 들어온 교환은 앞 요청이 끝날 때까지 기다렸다가 최신 점수·재고로 검사한다
     // - 모든 조회에 transaction을 넘겨야 한다. 빠뜨리면 DB 연결을 하나 더 써서 요청이 몰릴 때 서버가 멈춘다
-    const user = await User.findByPk(userId, { transaction: t, lock: t.LOCK.UPDATE });
-    if (!user) throw httpError(404, "존재하지 않는 사용자입니다.");
+    const user = await lockUser(userId, t);
 
     const item = await exchangeRepository.findItemByIdForUpdate(itemId, t);
     if (!item || item.stock <= 0) {
@@ -72,14 +71,13 @@ const exchangeItem = async (userId, body) => {
 
     // 필요한 점수 (10P 단위가 아닌 기존 상품은 올림해서 차감)
     const requiredScore = Math.ceil(item.price / CONVERSION_RATE);
-    const currentScore = user.score || 0;
-    if (currentScore < requiredScore) {
+    const availableScore = (user.score || 0) - user.usedScore;
+    if (availableScore < requiredScore) {
       throw httpError(400, "보유 포인트가 부족합니다.");
     }
 
-    // 점수 차감 및 등급 재계산
-    const newScore = currentScore - requiredScore;
-    await user.update({ score: newScore, grade: calculateGrade(newScore) }, { transaction: t });
+    // 쓴 점수만 늘린다. 누적 활동 점수와 등급은 교환해도 그대로 유지된다
+    await user.update({ usedScore: user.usedScore + requiredScore }, { transaction: t });
 
     // 교환 내역 생성 및 재고 차감
     return await exchangeRepository.createExchangeAndReduceStock(userId, item, t);
