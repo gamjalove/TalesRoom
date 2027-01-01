@@ -63,7 +63,7 @@ TalesRoom은 흩어진 방탈출 정보를 찾는 수고를 줄이고, 테마 �
 
 - **활동 점수·등급:** 게시글·댓글·후기 활동에 따른 점수 적립·회수 및 회원 등급 부여
 - **명예의 전당:** 활동 점수 기준 상위 회원 랭킹 제공
-- **포인트 교환:** 활동 점수 기반 상품 교환 및 개인 교환 내역 조회
+- **포인트 교환:** 활동 점수 기반 상품 교환 및 개인 교환 내역 조회 (교환해도 누적 활동 점수와 등급은 유지)
 - **트랜잭션 처리:** 점수·재고 차감과 교환 내역 저장의 데이터 정합성 보장
 
 ### 관리자 운영 기능
@@ -178,7 +178,7 @@ VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key
 
 ### 3. DB 스키마 적용
 
-MySQL Workbench 또는 DBeaver에서 [schema.sql](backend/db/schema.sql)을 실행합니다.
+MySQL Workbench 또는 DBeaver에서 [schema.sql](backend/db/schema.sql)을 실행합니다. 이미 만들어 둔 DB라면 대신 [migrations](backend/db/migrations)의 SQL을 번호 순서대로 한 번씩 실행합니다.
 파일에 `talesroom` 데이터베이스 생성·선택 구문과 테이블·인덱스·외래키 생성 구문이 포함되어 있습니다.
 
 다른 DB 이름을 사용한다면 스키마의 생성·선택 구문과 `DB_NAME`을 동일하게 맞춥니다. 초기 생성용 파일이므로 기존 DB에 반복 실행하면 테이블 중복 오류가 발생할 수 있습니다.

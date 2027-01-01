@@ -19,8 +19,8 @@ const findThemeReviews= async (themeId, limit, offset)=>{
 }
 
 //2. 후기평점 등록
-const createThemeReview= async (rating, content, userId, themeId)=>{
-  const themeReveiw =await ThemeReview.create({rating, content, userId, themeId})
+const createThemeReview= async (rating, content, userId, themeId, transaction)=>{
+  const themeReveiw =await ThemeReview.create({rating, content, userId, themeId}, { transaction })
   return themeReveiw;
 }
 
@@ -53,12 +53,12 @@ const getRatingSummary = async (themeId) => {
 
 
 //3. 후기 평점 삭제
-const deleteThemeReview=async(userId, themeId)=>{
+const deleteThemeReview=async(userId, themeId, transaction)=>{
   return await ThemeReview.destroy(
     {where: {
       userId,
       themeId
-    }}
+    }, transaction}
   )
 }
 

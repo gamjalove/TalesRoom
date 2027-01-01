@@ -10,7 +10,8 @@ CREATE TABLE `users` (
   `email` varchar(100) NOT NULL,
   `role` varchar(20),
   `nickname` varchar(30) NOT NULL,
-  `score` integer DEFAULT 0,
+  `score` integer DEFAULT 0, -- 누적 활동 점수 (교환해도 줄지 않음)
+  `used_score` integer NOT NULL DEFAULT 0, -- 상품 교환에 쓴 점수 (사용 가능 점수 = score - used_score)
   `grade` varchar(20) DEFAULT '방린이',
   `created_at` timestamp NOT NULL DEFAULT (now()),
   `updated_at` timestamp
