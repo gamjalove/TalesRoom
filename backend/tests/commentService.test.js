@@ -45,3 +45,18 @@ test('deleteComment does not take the score twice when the comment is already go
     await assert.rejects(commentService.deleteComment(1, { id: 'author', role: null }), { status: 400 });
     assert.equal(user.score, 10);
 });
+
+test('acceptComment allows only one accepted answer and checks it while the post is locked', async (t) => {
+    const tx = { LOCK: { UPDATE: 'UPDATE' } };
+    let accepted = null;
+    t.mock.method(sequelize, 'transaction', async (work) => work(tx));
+    t.mock.method(commentRepository, 'findCommentById', async (id) => ({ id, postId: 1, userId: 'answerer' }));
+    const lock = t.mock.method(commentRepository, 'findPostByIdForUpdate', async () => ({ id: 1, userId: 'asker', category: 'QUESTION' }));
+    t.mock.method(commentRepository, 'findAcceptedComment', async () => accepted);
+    const accept = t.mock.method(commentRepository, 'acceptComment', async (id) => { accepted = { id }; return 1; });
+
+    assert.equal((await commentService.acceptComment(7, { id: 'asker' })).acceptedId, 7);
+    await assert.rejects(commentService.acceptComment(8, { id: 'asker' }), { status: 400 });
+    assert.equal(accept.mock.callCount(), 1);
+    assert.equal(lock.mock.calls[0].arguments[1], tx);
+});

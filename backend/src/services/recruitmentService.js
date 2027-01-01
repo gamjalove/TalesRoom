@@ -126,32 +126,37 @@ async function getRecruitmentDetail(id, user) {
     }
 }
 
+// 신청, 승인/거절, 마감, 취소는 모두 모집글을 먼저 잠근 뒤 상태와 인원을 확인한다
+// (잠그지 않으면 동시에 들어온 승인이 모두 이전 인원을 보고 통과해 정원을 넘길 수 있다)
+
 // 신청 댓글 달기
 async function applyRecruitment(id, user, body) {
     if (!Number.isInteger(id) || id< 1) throw httpError(400,'잘못된 번호입니다.');
     const { content } = body || {};
     if (!content || !content.trim()) throw httpError(400, '내용을 확인해주세요.');
 
-    const recruitment = await recruitmentRepository.findById(id);
-    if (!recruitment) throw httpError(404, '모집글을 찾을 수 없습니다.');
+    return sequelize.transaction(async (t) => {
+        const recruitment = await recruitmentRepository.findByIdForUpdate(id, t);
+        if (!recruitment) throw httpError(404, '모집글을 찾을 수 없습니다.');
 
-    if(recruitment.status === 'CANCELED') throw httpError(400, '취소된 모집글입니다.');
-    if(recruitment.status !== 'OPEN') throw httpError(400, '마감된 모집글입니다.');
+        if (recruitment.status === 'CANCELED') throw httpError(400, '취소된 모집글입니다.');
+        if (recruitment.status !== 'OPEN') throw httpError(400, '마감된 모집글입니다.');
 
-    if(recruitment.userId === user.id) throw httpError(400, '본인 모집글은 신청할 수 없습니다.');
+        if (recruitment.userId === user.id) throw httpError(400, '본인 모집글은 신청할 수 없습니다.');
 
-    const existing = await recruitmentRepository.findApplication(id, user.id);
-    if (existing) throw httpError(400, '이미 신청하였습니다.');
+        const existing = await recruitmentRepository.findApplication(id, user.id, t);
+        if (existing) throw httpError(400, '이미 신청하였습니다.');
 
-    const approvedCount = await recruitmentRepository.countApproved(id);
-    if (approvedCount + 1 >= recruitment.capacity) throw httpError(400, '모집 인원이 다 찼습니다.');
+        const approvedCount = await recruitmentRepository.countApproved(id, t);
+        if (approvedCount + 1 >= recruitment.capacity) throw httpError(400, '모집 인원이 다 찼습니다.');
 
-    const application = await recruitmentRepository.createApplication({
-        recruitmentId: id,
-        userId: user.id,
-        content: content.trim(),
+        const application = await recruitmentRepository.createApplication({
+            recruitmentId: id,
+            userId: user.id,
+            content: content.trim(),
+        }, t);
+        return { id: application.id, status: application.status };
     });
-    return { id: application.id, status: application.status };
 }
 
 // 승인, 거절
@@ -162,36 +167,38 @@ async function decideApplication(id, applicationId, user, body) {
     const { status } = body || {};
     if (!DECISIONS.includes(status)) throw httpError(400, '승인 또는 거절만 가능합니다.');
 
-    // 모집글 확인
-    const recruitment = await recruitmentRepository.findById(id);
-    if (!recruitment) throw httpError(404, '글을 찾을 수 없습니다.');
-    if (recruitment.userId !== user.id) throw httpError(403, '작성자만 승인/거절할 수 있습니다.');
-    if (recruitment.status !== 'OPEN') throw httpError(400, '모집 중인 글만 승인/거절할 수 있습니다.');
-    // 신청 확인
-    const application = await recruitmentRepository.findApplicationById(applicationId);
-    if (!application || application.recruitmentId !== id) throw httpError(404, '신청을 찾을 수 없습니다.');
-    if (application.status !== 'PENDING') throw httpError(400, '이미 처리된 신청입니다.');
-    // 승인일 때만 인원 확인
-    let approvedCount = await recruitmentRepository.countApproved(id);
-    if (status === 'APPROVED') {
-        if (approvedCount + 1 >= recruitment.capacity) throw httpError(400, '모집 인원이 다 찼습니다.');
-        approvedCount += 1;
-    }
+    return sequelize.transaction(async (t) => {
+        // 모집글 확인
+        const recruitment = await recruitmentRepository.findByIdForUpdate(id, t);
+        if (!recruitment) throw httpError(404, '글을 찾을 수 없습니다.');
+        if (recruitment.userId !== user.id) throw httpError(403, '작성자만 승인/거절할 수 있습니다.');
+        if (recruitment.status !== 'OPEN') throw httpError(400, '모집 중인 글만 승인/거절할 수 있습니다.');
+        // 신청 확인
+        const application = await recruitmentRepository.findApplicationById(applicationId, t);
+        if (!application || application.recruitmentId !== id) throw httpError(404, '신청을 찾을 수 없습니다.');
+        if (application.status !== 'PENDING') throw httpError(400, '이미 처리된 신청입니다.');
+        // 승인일 때만 인원 확인
+        let approvedCount = await recruitmentRepository.countApproved(id, t);
+        if (status === 'APPROVED') {
+            if (approvedCount + 1 >= recruitment.capacity) throw httpError(400, '모집 인원이 다 찼습니다.');
+            approvedCount += 1;
+        }
 
-    await recruitmentRepository.updateApplicationStatus(application, status);
-    return {
-        id: application.id,
-        status,
-        currentCount: approvedCount + 1,
-        capacity: recruitment.capacity,
-        isFull: approvedCount + 1 >= recruitment.capacity,
-    };
+        await recruitmentRepository.updateApplicationStatus(application, status, t);
+        return {
+            id: application.id,
+            status,
+            currentCount: approvedCount + 1,
+            capacity: recruitment.capacity,
+            isFull: approvedCount + 1 >= recruitment.capacity,
+        };
+    });
 }
 
-// 작성자 OPEN 확인
-async function findOpenRecruitmentOfAuthor(id, user) {
+// 작성자 OPEN 확인 (모집글을 잠근다)
+async function findOpenRecruitmentOfAuthor(id, user, t) {
     if (!Number.isInteger(id) || id < 1) throw httpError(400, '잘못된 번호입니다.');
-    const recruitment = await recruitmentRepository.findById(id);
+    const recruitment = await recruitmentRepository.findByIdForUpdate(id, t);
     if (!recruitment) throw httpError(404, '모집글을 찾을 수 없습니다.');
     if (recruitment.userId !== user.id) throw httpError(403, '작성자만 가능합니다.');
     if (recruitment.status !== 'OPEN') throw httpError(400, '모집 중인 글이 아닙니다.');
@@ -200,13 +207,13 @@ async function findOpenRecruitmentOfAuthor(id, user) {
 
 // 마감 -> 파티 이동
 async function closeRecruitment(id, user) {
-    const recruitment = await findOpenRecruitmentOfAuthor(id, user);
-
-    const approvedCount = await recruitmentRepository.countApproved(id);
-    if (approvedCount + 1 < recruitment.capacity) {
-        throw httpError(400, `인원이 부족합니다.`);
-    }
     await sequelize.transaction(async (t) => {
+        const recruitment = await findOpenRecruitmentOfAuthor(id, user, t);
+
+        const approvedCount = await recruitmentRepository.countApproved(id, t);
+        if (approvedCount + 1 < recruitment.capacity) {
+            throw httpError(400, `인원이 부족합니다.`);
+        }
         await recruitmentRepository.deleteUnapproved(id, t);
         await recruitmentRepository.updateStatus(recruitment, 'CLOSED', t);
     });
@@ -216,8 +223,10 @@ async function closeRecruitment(id, user) {
 
 // 모집 취소
 async function cancelRecruitment(id, user) {
-    const recruitment = await findOpenRecruitmentOfAuthor(id, user);
-    await recruitmentRepository.updateStatus(recruitment, 'CANCELED');
+    await sequelize.transaction(async (t) => {
+        const recruitment = await findOpenRecruitmentOfAuthor(id, user, t);
+        await recruitmentRepository.updateStatus(recruitment, 'CANCELED', t);
+    });
     return { id, status: 'CANCELED' };
 }
 
