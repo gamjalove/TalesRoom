@@ -3,7 +3,7 @@ const jwt = require('jsonwebtoken');// 로그인 토큰(JWT) 발급
 const { User } = require('../models');
 const { isEmpty, duplicateId, duplicateEmail, duplicateNickname } = require('../services/authService'); // 중복 검사 함수
 const { isVerified, clearVerification } = require('../services/emailVerificationService');//회원가입시 이메일 인증 확인,삭제 함수
-const { isValidPassword, PASSWORD_RULE_MESSAGE } = require('../utils/validators');// 비밀번호 규칙 검사·안내 문구 가져옴
+const { isValidEmail, isValidPassword, isValidUserId, isValidNickname, PASSWORD_RULE_MESSAGE } = require('../utils/validators');// 가입 정보 형식 검사·안내 문구 가져옴
 
 // 회원 가입 컨트롤러
 const signup = async(req, res, next)=>{
@@ -12,9 +12,20 @@ const signup = async(req, res, next)=>{
         const { id, password, email, nickname } = req.body;
 
         // 1. 필수 입력 값 확인
-        if (!id || !password || !email || !nickname) {
+        if (isEmpty(id) || !password || isEmpty(email) || isEmpty(nickname)) {
             // 누락 된 값 있으면 400 에러 응답 반환
             return res.status(400).json({ message: '모든 필드를 입력해주세요!' });
+        }
+
+        // 아이디·닉네임·이메일 형식 확인 (화면에서도 검사하지만, API를 직접 호출하면 건너뛸 수 있으므로 서버에서도 검사)
+        if (!isValidUserId(id.trim())) {
+            return res.status(400).json({ message: '아이디는 4~20자의 영문 소문자와 숫자여야 합니다.' });
+        }
+        if (!isValidNickname(nickname.trim())) {
+            return res.status(400).json({ message: '닉네임은 2~10자 사이로 입력해주세요.' });
+        }
+        if (!isValidEmail(email.trim())) {
+            return res.status(400).json({ message: '이메일 형식이 올바르지 않습니다.' });
         }
 
         // 비밀번호 규칙 확인
@@ -58,6 +69,10 @@ const signup = async(req, res, next)=>{
         res.status(201).json({ message: '회원 가입이 완료되었습니다!' });
 
     } catch (error) {
+        // 중복 검사와 저장 사이에 같은 값으로 먼저 가입한 경우: DB의 UNIQUE 제약이 막는다
+        if (error.name === 'SequelizeUniqueConstraintError') {
+            return res.status(400).json({ message: '이미 사용 중인 아이디, 이메일 또는 닉네임입니다.' });
+        }
         return next(error);
     }
 }
@@ -68,7 +83,7 @@ const login = async(req, res, next)=>{
         const { id, password } = req.body;
 
         // 1. 필수 입력 값 확인
-        if (!id || !password) {
+        if (isEmpty(id) || typeof password !== 'string' || !password) {
             return res.status(400).json({ success: false, data: null, message: '아이디와 비밀번호를 입력해주세요!' });
         }
 

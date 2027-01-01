@@ -1,5 +1,7 @@
 const recruitmentRepository = require('../repositories/recruitmentRepository');
 const { sequelize } = require('../models');    
+const { requireText } = require('../utils/validators');
+const { parsePagination } = require('../utils/pagination');
 
 // 에러메세지
 function httpError(status, message) {
@@ -16,8 +18,8 @@ async function createRecruitment(user, body) {
     const { themeId, themeName, title, content, meetDate, capacity } = body || {};
 
     // 필수값
-    if (!title || !title.trim()) throw httpError(400, '제목을 입력해 주세요.');
-    if (!content || !content.trim()) throw httpError(400, '내용을 입력해 주세요.');
+    requireText(title, '제목을', 200);
+    requireText(content, '내용을', 5000);
 
     // 테마
     const hasThemeId = themeId !== undefined && themeId !== null && themeId !== '';
@@ -33,7 +35,7 @@ async function createRecruitment(user, body) {
 
     // 날짜(미래)
     const date = new Date(meetDate);
-    if (!meetDate || Number.isNaN(date.getTime())) throw httpError(400, '날짜를 정확히 입력해주세요.');
+    if (!meetDate || Number.isNaN(date.getTime()) || date.getFullYear() > 9999) throw httpError(400, '날짜를 정확히 입력해주세요.');
     if (date <= new Date()) throw httpError(400, '모집 날짜는 현재보다 미래여야 합니다.');
 
     // 인원 2~10
@@ -58,9 +60,7 @@ async function createRecruitment(user, body) {
 
 // 모집 목록
 async function getRecruitments(query) {
-    const page = Math.max(parseInt(query.page, 10) || 1, 1);
-    const size = Math.min(Math.max(parseInt(query.size, 10) || 10, 1), 50);
-    const offset = (page - 1) * size;
+    const { page, size, offset } = parsePagination(query);
 
     const result = await recruitmentRepository.findPage({ limit: size, offset });
 
@@ -133,7 +133,7 @@ async function getRecruitmentDetail(id, user) {
 async function applyRecruitment(id, user, body) {
     if (!Number.isInteger(id) || id< 1) throw httpError(400,'잘못된 번호입니다.');
     const { content } = body || {};
-    if (!content || !content.trim()) throw httpError(400, '내용을 확인해주세요.');
+    requireText(content, '내용을', 1000);
 
     return sequelize.transaction(async (t) => {
         const recruitment = await recruitmentRepository.findByIdForUpdate(id, t);
@@ -141,6 +141,7 @@ async function applyRecruitment(id, user, body) {
 
         if (recruitment.status === 'CANCELED') throw httpError(400, '취소된 모집글입니다.');
         if (recruitment.status !== 'OPEN') throw httpError(400, '마감된 모집글입니다.');
+        if (recruitment.meetDate <= new Date()) throw httpError(400, '모임 날짜가 지난 모집글입니다.');
 
         if (recruitment.userId === user.id) throw httpError(400, '본인 모집글은 신청할 수 없습니다.');
 
@@ -180,6 +181,7 @@ async function decideApplication(id, applicationId, user, body) {
         // 승인일 때만 인원 확인
         let approvedCount = await recruitmentRepository.countApproved(id, t);
         if (status === 'APPROVED') {
+            if (recruitment.meetDate <= new Date()) throw httpError(400, '모임 날짜가 지나 승인할 수 없습니다.');
             if (approvedCount + 1 >= recruitment.capacity) throw httpError(400, '모집 인원이 다 찼습니다.');
             approvedCount += 1;
         }

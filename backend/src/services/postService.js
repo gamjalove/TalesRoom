@@ -2,6 +2,8 @@ const { sequelize } = require('../models');
 const postRepository = require('../repositories/postRepository');
 const postReactionRepository = require('../repositories/postReactionRepository');//좋아요 DB 작업
 const { ACTIVITY_SCORE, lockUser, changeScore } = require('./scoreService');
+const { requireText } = require('../utils/validators');
+const { parsePagination } = require('../utils/pagination');
 const CATEGORIES = ['INFO', 'QUESTION', 'CHAT', 'DEBATE'];          // 카테고리 구분
 
 function httpError(status, message) {
@@ -33,15 +35,13 @@ async function getPosts(query) {
     if (category && !CATEGORIES.includes(category)) {   // 카테고리 검사
         throw httpError(400, '잘못된 카테고리입니다.');
     }
-    const page = Math.max(parseInt(query.page, 10) || 1, 1); // 페이지 검사
-    const size = Math.min(Math.max(parseInt(query.size, 10) || 10, 1), 50);
-    const offset = (page - 1) * size;
+    const { page, size, offset } = parsePagination(query);  // 페이지 검사
 
     const [notices, result] = await Promise.all([                 // 공지 + 일반글 불러오기
         postRepository.findNotices(),
         postRepository.findPage({
             category,
-            keyword: keyword ? keyword.trim() : undefined,        // 공백 제거
+            keyword: typeof keyword === 'string' ? keyword.trim() : undefined, // 공백 제거
             limit: size,
             offset,
         }),
@@ -114,7 +114,8 @@ function validatePostBody(user, body) {
     const { category, title, content, isNotice } = body;
     if (!category || !title || !content) throw httpError(400, '필수 값이 누락되었습니다.');
     if (!CATEGORIES.includes(category)) throw httpError(400, '잘못된 카테고리 값입니다.');
-    if (title.length > 200) throw httpError(400, '제목은 200자 이하로 입력해주세요.');
+    requireText(title, '제목을', 200);
+    requireText(content, '내용을', 5000);
     if (isNotice && user.role !== 'ADMIN') throw httpError(403, '공지 설정은 관리자만 가능합니다.');
 }
 
@@ -207,7 +208,12 @@ async function toggleLike(user, id) {
     if (reaction) {//자바 스크립트에서 reaction이 null이면 false, 객체가 있으면 true로 판단
         await postReactionRepository.removeReaction(reaction); //이미 눌렀으면 -> 삭제
     } else {
-        await postReactionRepository.createReaction(post.id, user.id); //안 눌렀으면 -> 좋아요 추가
+        try {
+            await postReactionRepository.createReaction(post.id, user.id); //안 눌렀으면 -> 좋아요 추가
+        } catch (err) {
+            if (err.name === 'SequelizeForeignKeyConstraintError') throw httpError(404, '게시글을 찾을 수 없습니다.'); //그사이 글이 삭제됨
+            if (err.name !== 'SequelizeUniqueConstraintError') throw err; //동시에 두 번 누른 경우: 이미 좋아요가 저장되었으므로 그대로 성공 처리
+        }
     }
 
     //바뀐 결과를 돌려줌(반영), (프론트는 이 값으로 버튼 상태를 바꿀 수 있음)

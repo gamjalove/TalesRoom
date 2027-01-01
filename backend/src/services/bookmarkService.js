@@ -23,7 +23,15 @@ const createBookmark = async (userId, themeId) => {
   }
 
   //추가
-  await bookmarkRepository.createBookmark(userId, themeId);
+  try {
+    await bookmarkRepository.createBookmark(userId, themeId);
+  } catch (err) {
+    // 동시에 두 번 누른 경우: DB의 기본키가 두 번째 북마크를 막는다
+    if (err.name !== 'SequelizeUniqueConstraintError') throw err;
+    const error = new Error('이미 북마크한 테마입니다.');
+    error.status = 400;
+    throw error;
+  }
 
   return {
     themeId,

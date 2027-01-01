@@ -2,6 +2,7 @@ const themeReviewRepository = require('../repositories/themeReviewRepository');
 const themeRepository = require('../repositories/themeRepository');
 const { sequelize } = require('../models');
 const { ACTIVITY_SCORE, lockUser, changeScore } = require('./scoreService');
+const { requireText } = require('../utils/validators');
 
 //1. 테마별 후기 목록 조회
 const getThemeReviews = async (id, page, size) => {
@@ -64,6 +65,7 @@ const createThemeReview = async (rating, content, userId, themeId) => {
     error.status = 400;
     throw error;
   }
+  requireText(content, '후기 내용을', 1000);
 
   //이 유저가 이미 후기를 작성했는지 조회
   const existingReview = await themeReviewRepository.findByThemeAndUser(themeId, userId);

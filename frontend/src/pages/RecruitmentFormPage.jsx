@@ -155,7 +155,7 @@ export default function RecruitmentFormPage() {
 
         <div className="rp-field">
           <label className="rp-label" htmlFor="rec-content">내용 <em>*</em></label>
-          <textarea id="rec-content" name="content" rows={8} className={`rp-input rp-textarea ${errors.content ? "has-error" : ""}`}
+          <textarea id="rec-content" name="content" rows={8} maxLength={5000} className={`rp-input rp-textarea ${errors.content ? "has-error" : ""}`}
             value={form.content} onChange={handleChange} placeholder="모임 장소, 난이도 선호, 경험 등을 적어 주세요." />
           {errors.content && <p className="rp-error">{errors.content}</p>}
         </div>
