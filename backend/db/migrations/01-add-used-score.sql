@@ -13,7 +13,7 @@ JOIN (
   SELECT `user_id`, SUM(CEIL(`used_points` / 10)) AS total
   FROM `point_exchanges`
   GROUP BY `user_id`
-) AS e ON e.`user_id` = u.`id`
+) AS e ON e.`user_id` = u.`id` COLLATE utf8mb4_unicode_ci -- 테이블마다 정렬 방식(collation)이 달라도 비교되게
 SET u.`score` = COALESCE(u.`score`, 0) + e.total,
     u.`used_score` = e.total
 WHERE u.`used_score` = 0;
