@@ -1,4 +1,5 @@
 const partyRepository = require('../repositories/partyRepository');
+const { requireText } = require('../utils/validators');
 
 function httpError(status, message) {
     const err = new Error(message);
@@ -68,7 +69,7 @@ async function getPartyDetail(id, user) {
 async function addComment(id, user, body) {
     checkId(id);
     const { content } = body || {};
-    if (!content || !content.trim()) throw httpError(400, '내용을 입력해 주세요.');
+    requireText(content, '내용을', 1000);
 
     const party = await partyRepository.findPartyMembers(id);
     checkParty(party, user);

@@ -191,6 +191,7 @@ function Reviews({ id, user, summary, onSummary }) {
                   <textarea
                     name="content"
                     required
+                    maxLength={1000}
                     rows={3}
                     placeholder="다른 이용자를 위해 스포일러 없이 경험을 나눠 주세요."
                   />

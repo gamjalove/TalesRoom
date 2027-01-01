@@ -13,6 +13,8 @@ function errorHandler(error, req, res, next) {
         ? '서버 내부 오류가 발생했습니다.'
         : error.message || '요청을 처리할 수 없습니다.';
     if (error.type === 'entity.parse.failed') message = '올바른 JSON 형식으로 요청해 주세요.';
+    if (error.type === 'entity.too.large') message = '보낸 내용이 너무 큽니다.';
+    if (error instanceof URIError) message = '올바른 주소로 요청해 주세요.';
 
     return res.status(status).json({ success: false, data: null, message });
 }

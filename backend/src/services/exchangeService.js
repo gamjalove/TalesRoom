@@ -3,6 +3,7 @@ const exchangeRepository = require('../repositories/exchangeRepository');
 const { lockUser } = require('./scoreService');
 
 const CONVERSION_RATE = 10; // 1점 = 10P 환산 기준
+const MAX_INT = 2147483647; // MySQL INT 최댓값
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -26,18 +27,21 @@ function validateItemData(itemData, currentPrice) {
     if (description !== null && typeof description !== 'string') {
       throw httpError(400, "상품 설명 형식이 올바르지 않습니다.");
     }
+    if (description && description.length > 1000) {
+      throw httpError(400, "상품 설명은 1,000자 이하로 입력해 주세요.");
+    }
     result.description = description;
   }
   if (price !== undefined) {
     // 점수는 정수라서 10P 단위가 아니면 정확히 차감할 수 없다
     const isValidUnit = price % CONVERSION_RATE === 0 || price === currentPrice;
-    if (!Number.isSafeInteger(price) || price <= 0 || !isValidUnit) {
+    if (!Number.isSafeInteger(price) || price <= 0 || price > MAX_INT || !isValidUnit) {
       throw httpError(400, `가격은 ${CONVERSION_RATE}P 이상, ${CONVERSION_RATE}P 단위로 입력해 주세요.`);
     }
     result.price = price;
   }
   if (stock !== undefined) {
-    if (!Number.isSafeInteger(stock) || stock < 0) {
+    if (!Number.isSafeInteger(stock) || stock < 0 || stock > MAX_INT) {
       throw httpError(400, "재고는 0 이상의 정수로 입력해 주세요.");
     }
     result.stock = stock;

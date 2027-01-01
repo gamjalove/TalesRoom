@@ -1,9 +1,12 @@
 const express = require("express");
 const exchangeController = require("../controllers/exchangeController");
 const authMiddleware = require("../middlewares/authMiddleware");
+const validateIdParam = require("../middlewares/validateIdParam");
 const adminMiddleware = require("../middlewares/adminMiddleware");
 
 const router = express.Router();
+
+router.param("itemId", validateIdParam); // 주소의 번호가 숫자가 아니면 400
 
 // 상품 목록 조회 (로그인 여부와 관계없이 볼 수 있게 하려면 authMiddleware 분리 가능, 일단 인증 적용형태)
 router.get("/", exchangeController.getItems);

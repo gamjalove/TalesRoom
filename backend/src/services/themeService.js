@@ -1,6 +1,7 @@
 const themeRepository = require('../repositories/themeRepository');
 const themeReviewRepository = require('../repositories/themeReviewRepository');
 const bookmarkRepository = require('../repositories/bookmarkRepository');
+const { MAX_PAGE } = require('../utils/pagination');
 
 //1. 테마 목록 조회
 const getThemes = async (page, size) => {
@@ -99,6 +100,11 @@ const INVALID_THEME_DATA_MESSAGE = '필수 값 누락 / 범위 오류';
 
 const THEME_NOT_FOUND_MESSAGE = '테마를 찾을 수 없습니다.';
 
+const MAX_SIZE = 100;          // 한 번에 조회할 수 있는 최대 테마 수
+const MAX_PEOPLE = 20;         // 프론트 ThemeFormPage와 같은 최대 인원
+const MAX_INT = 2147483647;    // MySQL INT 최댓값
+const MAX_CONTENT = 5000;
+
 function parsePositiveInteger(value, defaultValue, statusCode, errorMessage) {
     if (value === undefined) { return defaultValue; }
 
@@ -184,6 +190,8 @@ function validateThemeData(body = {}) {
 
     const genre = body.genre.trim();
 
+    if (content.length > MAX_CONTENT) { throw createHttpError(400, INVALID_THEME_DATA_MESSAGE); }
+
     if (title.length > 150) { throw createHttpError(400, INVALID_THEME_DATA_MESSAGE); }
 
     if (storeName.length > 100) { throw createHttpError(400, INVALID_THEME_DATA_MESSAGE); }
@@ -243,7 +251,8 @@ function validateThemeData(body = {}) {
 
     if (
         !Number.isInteger(maxPeople) ||
-        maxPeople < minPeople
+        maxPeople < minPeople ||
+        maxPeople > MAX_PEOPLE
     ) {
         throw createHttpError(
             400,
@@ -253,7 +262,8 @@ function validateThemeData(body = {}) {
 
     if (
         !Number.isInteger(playTime) ||
-        playTime < 1
+        playTime < 1 ||
+        playTime > MAX_INT
     ) {
         throw createHttpError(
             400,
@@ -274,7 +284,8 @@ function validateThemeData(body = {}) {
 
     if (
         !Number.isInteger(price) ||
-        price < 0
+        price < 0 ||
+        price > MAX_INT
     ) {
         throw createHttpError(
             400,
@@ -290,6 +301,8 @@ async function getFilteredThemes(query = {}, authUser) {
     const page = parsePositiveInteger(query.page, 1, 400, INVALID_FILTER_MESSAGE);
 
     const size = parsePositiveInteger(query.size, 10, 400, INVALID_FILTER_MESSAGE);
+
+    if (page > MAX_PAGE || size > MAX_SIZE) { throw createHttpError(400, INVALID_FILTER_MESSAGE); }
 
     const people =
         query.people === undefined
@@ -372,7 +385,14 @@ async function deleteTheme(authUser, idValue) {
 
     const id = parsePositiveInteger(idValue, undefined, 404, THEME_NOT_FOUND_MESSAGE);
 
-    const deleted = await themeRepository.deleteById(id);
+    let deleted;
+    try {
+        deleted = await themeRepository.deleteById(id);
+    } catch (error) {
+        // 이 테마로 만든 동행 모집글이 있으면 DB의 외래키가 삭제를 막는다
+        if (error.name !== 'SequelizeForeignKeyConstraintError') throw error;
+        throw createHttpError(400, '이 테마로 만든 동행 모집글이 있어 삭제할 수 없습니다.');
+    }
 
     if (!deleted) { throw createHttpError(404, THEME_NOT_FOUND_MESSAGE); }
 }

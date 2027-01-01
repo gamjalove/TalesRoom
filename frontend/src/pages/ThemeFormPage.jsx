@@ -281,6 +281,7 @@ export default function ThemeFormPage() {
               <textarea
                 name="content"
                 required
+                maxLength={5000}
                 rows={5}
                 placeholder="테마의 줄거리와 특징을 입력해 주세요"
                 defaultValue={theme.content ?? ""}

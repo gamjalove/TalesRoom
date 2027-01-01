@@ -3,6 +3,9 @@ const express = require('express');
 const router = express.Router();        // 주소 가져옴
 const postController = require('../controllers/postController');
 const authMiddleware = require('../middlewares/authMiddleware');
+const validateIdParam = require('../middlewares/validateIdParam');
+
+router.param('id', validateIdParam); // 주소의 번호가 숫자가 아니면 400
 
 router.get('/', postController.getList);                // P-01 목록
 //router.get('/:id', postController.getDetail);           // P-02 상세

@@ -9,10 +9,10 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // \. : 마침표 (정규식에서 .은 "아무 글자" 의미이므로, 실제 마침표를 쓰기위해 \.처럼 이스케이프 처리)
 // 즉, "공백과 @를 제외한 글자 1개 이상 + @ + 공백과 @를 제외한 글자 1개 이상 + . + 공백과 @를 제외한 글자 1개 이상" 모양이면 통과
 
-// 이메일 형식이 맞으면 true
+// 이메일 형식이 맞고 100자(DB 컬럼 길이) 이하이면 true
 function isValidEmail(email) {
     if (typeof email !== 'string') return false;  // 문자열이 아니면(숫자, undefined 등) 바로 false
-    return EMAIL_REGEX.test(email);               // .test(문자열): 정규식 규칙에 맞으면 true
+    return email.length <= 100 && EMAIL_REGEX.test(email);   // .test(문자열): 정규식 규칙에 맞으면 true
 }
 
 // 비밀번호 규칙: 8~20자, 영문·숫자·특수문자를 각각 1개 이상 포함
@@ -40,4 +40,27 @@ function isValidPassword(password) {
     return isLengthOk && hasLetter && hasNumber && hasSpecial;
 }
 
-module.exports = { isValidEmail, isValidPassword, PASSWORD_RULE_MESSAGE }; //안내 문구도 함께 내보냄
+// 아이디 규칙: 영문 소문자·숫자 4~20자 (프론트 useSignUp.js와 같은 규칙 -> 바꿀 때 함께 수정)
+function isValidUserId(id) {
+    return typeof id === 'string' && /^[a-z0-9]{4,20}$/.test(id);
+}
+
+// 닉네임 규칙: 2~10자
+function isValidNickname(nickname) {
+    return typeof nickname === 'string' && nickname.length >= 2 && nickname.length <= 10;
+}
+
+// 제목·내용 같은 필수 글자 입력 검사: 문자열이 아니거나, 공백뿐이거나, 너무 길면 400
+// - 길이를 여기서 막지 않으면 DB 컬럼 크기를 넘을 때 서버 오류(500)가 난다
+function requireText(value, label, max) {
+    let message;
+    if (typeof value !== 'string' || !value.trim()) message = `${label} 입력해 주세요.`;
+    else if (value.length > max) message = `${label} ${max.toLocaleString('ko-KR')}자 이하로 입력해 주세요.`;
+    if (!message) return;
+
+    const error = new Error(message);
+    error.status = 400;
+    throw error;
+}
+
+module.exports = { isValidEmail, isValidPassword, isValidUserId, isValidNickname, requireText, PASSWORD_RULE_MESSAGE }; //안내 문구도 함께 내보냄

@@ -10,6 +10,10 @@ const app = express();
 // 미들웨어 : 요청이 거쳐가는 관문
 app.use(cors({ origin: 'http://localhost:5173' })); // 프론트 React
 app.use(express.json());                            // 본문에 담긴 JSON 읽기
+app.use((req, res, next) => {                       // 본문 없이 온 요청도 빈 객체로 처리 (각 API의 필수 값 검사에서 400으로 안내)
+    req.body ??= {};
+    next();
+});
 
 // 라우터 불러오기
 const authRouter = require('./routes/authRoutes');

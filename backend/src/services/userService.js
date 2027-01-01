@@ -3,8 +3,11 @@ const { Op } = require("sequelize");
 const userRepository = require("../repositories/userRepository",);
 const { duplicateNickname } = require("./authService",);
 const User = require("../models/User"); // 명예의 전당 조회 위한 User 모델 추가
-const { isValidPassword, PASSWORD_RULE_MESSAGE } = require("../utils/validators"); // 비밀번호 규칙 검사·안내 문구 가져옴
+const { isValidNickname, isValidPassword, PASSWORD_RULE_MESSAGE } = require("../utils/validators"); // 비밀번호 규칙 검사·안내 문구 가져옴
 const Theme = require("../models/Theme"); //북마크 목록 조회 위한 Theme 모델 추가
+const { MAX_PAGE } = require("../utils/pagination");
+
+const MAX_SIZE = 100; // 한 번에 조회할 수 있는 최대 개수 (내 글 목록 화면이 100개씩 불러온다)
 
 const createHttpError = (statusCode, message,) => {
   const error = new Error(message);
@@ -24,7 +27,7 @@ const calculateGrade = (score) => {
 };
 
 // page size
-const parsePositiveInteger = (value, defaultValue, fieldName,) => {
+const parsePositiveInteger = (value, defaultValue, fieldName, max,) => {
   if (value === undefined) {
     return defaultValue;
   }
@@ -33,14 +36,17 @@ const parsePositiveInteger = (value, defaultValue, fieldName,) => {
   if (!Number.isInteger(parsedValue) || parsedValue < 1) {
     throw createHttpError(400, `${fieldName}는 1 이상의 정수여야 합니다.`,);
   }
+  if (parsedValue > max) {
+    throw createHttpError(400, `${fieldName}는 ${max} 이하여야 합니다.`,);
+  }
 
   return parsedValue;
 };
 
 //page, size를 db조회에쓸 값으로 바꾸기
 const parsePagination = (query = {}) => {
-  const page = parsePositiveInteger(query.page, 1, "page",);
-  const size = parsePositiveInteger(query.size, 10, "size",);
+  const page = parsePositiveInteger(query.page, 1, "page", MAX_PAGE,);
+  const size = parsePositiveInteger(query.size, 10, "size", MAX_SIZE,);
 
   return { page, size, offset: (page - 1) * size, };
 };
@@ -74,7 +80,7 @@ const updateProfile = async (userId, requestBody = {},) => {
     }
 
     const normalizedNickname = nickname.trim();
-    if (normalizedNickname.length < 2 || normalizedNickname.length > 10) {
+    if (!isValidNickname(normalizedNickname)) {
       throw createHttpError(400, "닉네임은 2자 이상 10자 이하로 입력해야 합니다.",);
     }
 

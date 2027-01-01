@@ -1,15 +1,12 @@
 const commentRepository = require('../repositories/commentRepository');
 const { sequelize } = require('../models');
 const { ACTIVITY_SCORE, lockUser, changeScore } = require('./scoreService');
+const { requireText } = require('../utils/validators');
 
 // 1. 댓글 작성 비즈니스 로직
 const createComment = async (postId, content, loginUser) => {
     // 내용 검증 (1 ~ 1000자 / 빈 값 체크)
-    if (!content || content.trim().length === 0 || content.length > 1000) {
-        const error = new Error('내용을 입력해주세요.');
-        error.status = 400;
-        throw error;
-    }
+    requireText(content, '내용을', 1000);
 
     // 게시글 존재 여부 확인 
     const post = await commentRepository.findPostById(postId);
