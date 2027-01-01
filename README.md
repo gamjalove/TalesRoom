@@ -1,6 +1,6 @@
 # BEJV27-1st-2TEAM
 
-<img width="530" height="200" alt="image" src="https://github.com/user-attachments/assets/39a2ccdf-41ba-4874-8256-18a4136a5c62" />
+<img width="800" alt="TalesRoom 홈 화면" src="docs/images/home.png" />
 
 # 🗝️ TalesRoom (테일즈룸)
 
@@ -31,7 +31,16 @@ TalesRoom은 흩어진 방탈출 정보를 찾는 수고를 줄이고, 테마 �
 
 
 ## 주요 기능
-<img width="2414" height="1168" alt="image" src="https://github.com/user-attachments/assets/1d683677-8688-4e89-a40d-2b7484f76e25" />
+
+| 테마 탐색 | 질문·답변 |
+| --- | --- |
+| <img alt="테마 탐색 화면" src="docs/images/themes.png" /> | <img alt="질문 글과 채택된 답변 화면" src="docs/images/community.png" /> |
+
+| 동행 모집 | 포인트 교환소 |
+| --- | --- |
+| <img alt="동행 모집 화면" src="docs/images/recruitment.png" /> | <img alt="포인트 교환소 화면" src="docs/images/exchange.png" /> |
+
+샘플 데이터를 넣어 캡처한 화면입니다.
 
 
 ### 사용자 인증 및 회원 관리
@@ -95,7 +104,18 @@ TalesRoom은 흩어진 방탈출 정보를 찾는 수고를 줄이고, 테마 �
 
 
 ## 아키텍처
-<img width="1864" alt="image" src="https://github.com/user-attachments/assets/d000be7e-4b08-400e-8c3c-22db3072ac2f" />
+
+```mermaid
+flowchart TD
+    A["Frontend<br>React, React Router, Axios"] -->|"HTTP 요청 (JWT)"| B["Middleware<br>인증, 권한, 번호 검사"]
+    A -->|"지도 표시"| M["Google Maps API"]
+    B --> C["Controller<br>요청과 응답"]
+    C --> D["Service<br>규칙 검사, 트랜잭션"]
+    C -->|"인증번호 메일"| G["Gmail SMTP"]
+    D --> E["Repository<br>Sequelize"]
+    E --> F[("MySQL")]
+    D -.->|"오류"| H["errorHandler<br>공통 형식으로 응답"]
+```
 
 ## 프로젝트 구조
 
