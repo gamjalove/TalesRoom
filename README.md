@@ -27,7 +27,7 @@ TalesRoom은 흩어진 방탈출 정보를 찾는 수고를 줄이고, 테마 �
 | 팀명          | 취업할거조 (2팀)                                                                    |
 | 프로젝트명    | TalesRoom (테일즈룸)                                                                |
 | 프로젝트 기간 | 2026.10.28 ~ 2026.11.16                                                             |
-| 저장소        | [BEJV27-1st-2TEAM](https://github.com/likelion-backendschool-10th/BEJV27-1st-2TEAM) |
+| 저장소        | [gamjalove/TalesRoom](https://github.com/gamjalove/TalesRoom)                       |
 
 
 ## 주요 기능
@@ -140,8 +140,8 @@ TalesRoom/
 Node.js와 npm, 실행 중인 MySQL 서버가 필요합니다. 기존 팀 개발 환경의 Node.js 기준 버전은 `v24.21.0`입니다.
 
 ```bash
-git clone https://github.com/likelion-backendschool-10th/BEJV27-1st-2TEAM.git
-cd BEJV27-1st-2TEAM
+git clone https://github.com/gamjalove/TalesRoom.git
+cd TalesRoom
 ```
 
 ### 2. 환경변수 설정
