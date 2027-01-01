@@ -47,9 +47,9 @@ async function findPage({ limit, offset }) {
     });
 }
 
-// 모집글 1개
-async function findById(id) {
-    return Recruitment.findByPk(id);
+// 모집글 1개를 잠그고 조회 (FOR UPDATE: 같은 모집글을 바꾸는 다른 요청은 이 트랜잭션이 끝날 때까지 기다림)
+async function findByIdForUpdate(id, transaction) {
+    return Recruitment.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
 }
 
 // 테마 확인
@@ -58,26 +58,26 @@ async function findThemeById(id) {
 }
 
 // 특정 회원이 특정 글에 신청(중복 방지)
-async function findApplication(recruitmentId, userId) {
-    return RecruitmentApplication.findOne({ where: { recruitmentId, userId } });
+async function findApplication(recruitmentId, userId, transaction) {
+    return RecruitmentApplication.findOne({ where: { recruitmentId, userId }, transaction });
 }
 
 // 인원 확인
-async function countApproved(recruitmentId) {
-    return RecruitmentApplication.count({ where: { recruitmentId, status: 'APPROVED' } });
+async function countApproved(recruitmentId, transaction) {
+    return RecruitmentApplication.count({ where: { recruitmentId, status: 'APPROVED' }, transaction });
 }
 
 // 신청 댓글 저장
-async function createApplication(data) {
-    return RecruitmentApplication.create(data);
+async function createApplication(data, transaction) {
+    return RecruitmentApplication.create(data, { transaction });
 }
 
 // 신청 승인, 거절
-async function findApplicationById(id) {
-    return RecruitmentApplication.findByPk(id);
+async function findApplicationById(id, transaction) {
+    return RecruitmentApplication.findByPk(id, { transaction });
 }
-async function updateApplicationStatus(application,status) {
-    return application.update({ status });
+async function updateApplicationStatus(application, status, transaction) {
+    return application.update({ status }, { transaction });
 }
 
 // 승인되지 않은것 일괄 삭제
@@ -93,4 +93,4 @@ async function updateStatus(recruitment, status, transaction) {
     return recruitment.update({ status }, { transaction } );
 }
 
-module.exports = { create, findPage, findByIdWithDetails, findById, findApplication, countApproved, createApplication, findApplicationById, updateApplicationStatus, deleteUnapproved, updateStatus, findThemeById };
+module.exports = { create, findPage, findByIdWithDetails, findByIdForUpdate, findApplication, countApproved, createApplication, findApplicationById, updateApplicationStatus, deleteUnapproved, updateStatus, findThemeById };

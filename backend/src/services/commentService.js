@@ -100,53 +100,61 @@ const acceptComment = async (commentId, loginUser) => {
         throw error;
     }
 
-    // 게시글 존재 여부 확인
-    const post = await commentRepository.findPostById(comment.postId);
+    return sequelize.transaction(async (t) => {
+        // 게시글 존재 여부 확인 (채택 요청이 겹쳐도 하나만 통과하도록 게시글을 잠근다)
+        const post = await commentRepository.findPostByIdForUpdate(comment.postId, t);
 
-    if (!post){
-        const error = new Error('게시글을 찾을 수 없습니다.');
-        error.status = 404;
-        throw error;
-    }
+        if (!post){
+            const error = new Error('게시글을 찾을 수 없습니다.');
+            error.status = 404;
+            throw error;
+        }
 
-    // 질문 카테고리인지 확인
-    if (post.category !== 'QUESTION'){
-        const error = new Error('질문 카테고리 글만 채택할 수 있습니다.');
-        error.status = 400;
-        throw error;
-    }
+        // 질문 카테고리인지 확인
+        if (post.category !== 'QUESTION'){
+            const error = new Error('질문 카테고리 글만 채택할 수 있습니다.');
+            error.status = 400;
+            throw error;
+        }
 
-    // 질문 작성자인지 확인
-    if (post.userId !== loginUser.id){
-        const error = new Error('질문 작성자만 채택할 수 있습니다.');
-        error.status = 403;
-        throw error;
-    }
+        // 질문 작성자인지 확인
+        if (post.userId !== loginUser.id){
+            const error = new Error('질문 작성자만 채택할 수 있습니다.');
+            error.status = 403;
+            throw error;
+        }
 
-    // 본인 댓글은 채택 불가
-    if (comment.userId === loginUser.id) {
-        const error = new Error('본인 댓글은 채택할 수 없습니다.');
-        error.status = 400;
-        throw error;
-    }
+        // 본인 댓글은 채택 불가
+        if (comment.userId === loginUser.id) {
+            const error = new Error('본인 댓글은 채택할 수 없습니다.');
+            error.status = 400;
+            throw error;
+        }
 
-    // 이미 채택된 답변이 있는지 확인. 있으면 400 반환
-    const accepted = await commentRepository.findAcceptedComment(post.id);
+        // 이미 채택된 답변이 있는지 확인. 있으면 400 반환
+        const accepted = await commentRepository.findAcceptedComment(post.id, t);
 
-    if (accepted) {
-        const error = new Error('이미 채택된 답변이 있습니다.');
-        error.status = 400;
-        throw error;
-    }
+        if (accepted) {
+            const error = new Error('이미 채택된 답변이 있습니다.');
+            error.status = 400;
+            throw error;
+        }
 
-    // 답변 채택
-    await commentRepository.acceptComment(comment);
+        // 답변 채택
+        const acceptedCount = await commentRepository.acceptComment(comment.id, t);
 
-    return {
-        postId: post.id,
-        acceptedId: comment.id,
-        isSolved: true // 추후 게시글 조회 api 수정시 수정 필요
-    };
+        if (!acceptedCount) {
+            const error = new Error('댓글을 찾을 수 없습니다.');
+            error.status = 404;
+            throw error;
+        }
+
+        return {
+            postId: post.id,
+            acceptedId: comment.id,
+            isSolved: true // 추후 게시글 조회 api 수정시 수정 필요
+        };
+    });
 };
 
 
